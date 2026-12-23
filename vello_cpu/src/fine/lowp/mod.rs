@@ -457,12 +457,11 @@ mod fill {
         let default_mix = matches!(blend_mode.mix, Mix::Normal);
         for (next_dest, next_src) in dest.as_chunks_mut::<32>().0.iter_mut().zip(src) {
             let bg_v = u8x32::from_slice(simd, next_dest);
-            let src_v = if default_mix {
-                next_src
+            let res = if default_mix {
+                blend_mode.compose(simd, next_src, bg_v, None)
             } else {
-                blend::mix(next_src, bg_v, blend_mode)
+                blend::mix_and_compose(next_src, bg_v, blend_mode, None)
             };
-            let res = blend_mode.compose(simd, src_v, bg_v, None);
             res.store_slice(next_dest);
         }
     }
@@ -547,14 +546,13 @@ mod alpha_fill {
             dest.as_chunks_mut::<32>().0.iter_mut().zip(alphas).zip(src)
         {
             let bg_v = u8x32::from_slice(simd, next_bg);
-            let src_c = if default_mix {
-                next_src
-            } else {
-                blend::mix(next_src, bg_v, blend_mode)
-            };
             let mask_v = u64x2::splat(simd, u64::from_ne_bytes(next_mask)).to_bytes();
             let masks = expand_alphas(simd, mask_v);
-            let res = blend_mode.compose(simd, src_c, bg_v, Some(masks));
+            let res = if default_mix {
+                blend_mode.compose(simd, next_src, bg_v, Some(masks))
+            } else {
+                blend::mix_and_compose(next_src, bg_v, blend_mode, Some(masks))
+            };
 
             res.store_slice(next_bg);
         }
